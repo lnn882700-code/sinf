@@ -31,10 +31,10 @@ impl System {
         &'a self,
         name: &'b OsStr,
     ) -> impl Iterator<Item = &'a Process> + 'b {
-        let finder = memchr::memmem::Finder::new(name.as_encoded_bytes());
+        let needle = name.as_encoded_bytes();
         self.processes()
             .values()
-            .filter(move |val: &&Process| finder.find(val.name().as_encoded_bytes()).is_some())
+            .filter(move |process| contains_bytes(process.name().as_encoded_bytes(), needle))
     }
 
     /// Returns an iterator over the processes whose name matches `name` exactly.
@@ -129,5 +129,29 @@ impl System {
     /// Implemented only on Linux. It always returns `None` on all other systems.
     pub fn cgroup_limits(&self) -> Option<CGroupLimits> {
         self.inner.cgroup_limits()
+    }
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    let Some((&first, rest)) = needle.split_first() else {
+        return true;
+    };
+
+    haystack
+        .windows(needle.len())
+        .any(|window| window[0] == first && &window[1..] == rest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contains_bytes;
+
+    #[test]
+    fn process_name_search_matches_byte_substrings() {
+        assert!(contains_bytes(b"worker", b""));
+        assert!(contains_bytes(b"worker", b"ork"));
+        assert!(!contains_bytes(b"worker", b"missing"));
+        assert!(contains_bytes(b"worker\xff", b"r\xff"));
+        assert!(!contains_bytes(b"worker\xff", b"r\xfe"));
     }
 }
