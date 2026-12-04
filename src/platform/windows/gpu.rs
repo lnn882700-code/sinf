@@ -142,7 +142,7 @@ impl GpusInner {
                         {
                             let gpu = GpuInner {
                                 pci: pci.clone(),
-                                vendor: crate::utils::gpu_vendor_name(desc.VendorId)
+                                vendor: crate::gpu::gpu_vendor_name(desc.VendorId)
                                     .map(|v| v.to_owned()),
                                 model: Some(utf16_to_string(&desc.Description)),
                                 total_memory: None,

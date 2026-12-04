@@ -7,7 +7,7 @@
 
 #![cfg(all(feature = "system", unix))]
 
-use sinf::{ProcessesToUpdate, System};
+use sinf::{system::ProcessesToUpdate, system::System};
 
 /// Returns the number of file descriptors this process has open, counted by probing each
 /// descriptor number in turn. Slow, but independent of how sinf counts.
@@ -102,7 +102,7 @@ fn open_files_counts_the_open_descriptors() {
     if cfg!(feature = "apple-sandbox") {
         return;
     }
-    let Ok(pid) = sinf::get_current_pid() else {
+    let Ok(pid) = sinf::system::get_current_pid() else {
         return;
     };
     let Ok(mut s) = System::new() else { return };

@@ -1,4 +1,4 @@
-use sinf::System;
+use sinf::system::System;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

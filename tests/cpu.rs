@@ -5,7 +5,7 @@
 // This test verifies that CPUs are not loaded by default.
 #[test]
 fn test_cpu() {
-    let Ok(mut s) = sinf::System::new() else {
+    let Ok(mut s) = sinf::system::System::new() else {
         return;
     };
     assert!(s.cpus().is_empty());
@@ -13,7 +13,7 @@ fn test_cpu() {
     s.refresh_cpu_all();
     assert!(!s.cpus().is_empty());
 
-    let s = sinf::System::new_all().unwrap();
+    let s = sinf::system::System::new_all().unwrap();
     assert!(!s.cpus().is_empty());
 
     assert!(!s.cpus()[0].brand().chars().any(|c| c == '\0'));
@@ -27,8 +27,8 @@ fn test_cpu() {
 
 #[test]
 fn test_physical_core_numbers() {
-    if sinf::System::new().is_ok() {
-        let count = sinf::System::physical_core_count();
+    if sinf::system::System::new().is_ok() {
+        let count = sinf::system::System::physical_core_count();
         assert!(count.is_ok());
         assert!(count.unwrap() > 0);
     }
@@ -36,7 +36,7 @@ fn test_physical_core_numbers() {
 
 #[test]
 fn test_too_rapid_cpu_refresh() {
-    let Ok(mut s) = sinf::System::new() else {
+    let Ok(mut s) = sinf::system::System::new() else {
         return;
     };
     assert!(s.cpus().is_empty());

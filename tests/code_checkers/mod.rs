@@ -9,26 +9,20 @@ use utils::TestResult;
 
 #[allow(clippy::type_complexity)]
 const CHECKS: &[(fn(&str, &Path) -> TestResult, &[&str])] = &[
-    (
-        headers::check_license_header,
-        &["src", "tests"],
-    ),
+    (headers::check_license_header, &["src", "tests"]),
     (signals::check_signals, &["src"]),
 ];
 
 fn handle_tests(res: &mut [TestResult]) {
-    utils::read_dirs(
-        &["benches", "src", "tests"],
-        &mut |p: &Path, c: &str| {
-            if let Some(first) = p.iter().next().and_then(|first| first.to_str()) {
-                for (pos, (check, filter)) in CHECKS.iter().enumerate() {
-                    if filter.contains(&first) {
-                        res[pos] += check(c, p);
-                    }
+    utils::read_dirs(&["benches", "src", "tests"], &mut |p: &Path, c: &str| {
+        if let Some(first) = p.iter().next().and_then(|first| first.to_str()) {
+            for (pos, (check, filter)) in CHECKS.iter().enumerate() {
+                if filter.contains(&first) {
+                    res[pos] += check(c, p);
                 }
             }
-        },
-    );
+        }
+    });
 }
 
 #[test]

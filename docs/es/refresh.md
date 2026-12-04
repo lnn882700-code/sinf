@@ -4,7 +4,7 @@ La mayoría de valores se calculan a partir de la diferencia entre dos lecturas.
 Mantén la misma instancia de `System` y llama a un método de refresco antes de leer.
 
 ```rust
-use sinf::System;
+use sinf::system::System;
 
 let mut sys = System::new_all().unwrap();
 sys.refresh_all();
@@ -29,12 +29,12 @@ El uso de CPU necesita dos muestras. Espera al menos `MINIMUM_CPU_UPDATE_INTERVA
 entre lecturas:
 
 ```rust
-use sinf::System;
+use sinf::system::System;
 
 let mut sys = System::new().unwrap();
 loop {
     sys.refresh_cpu_usage();
-    std::thread::sleep(sinf::MINIMUM_CPU_UPDATE_INTERVAL);
+    std::thread::sleep(sinf::system::MINIMUM_CPU_UPDATE_INTERVAL);
 }
 ```
 

@@ -4,7 +4,7 @@
 realmente soportadas por el SO actual están en `SUPPORTED_SIGNALS`.
 
 ```rust
-use sinf::{Signal, SUPPORTED_SIGNALS};
+use sinf::{ system::Signal, system::SUPPORTED_SIGNALS };
 
 println!("soportadas: {:?}", SUPPORTED_SIGNALS);
 ```
@@ -12,13 +12,13 @@ println!("soportadas: {:?}", SUPPORTED_SIGNALS);
 ## Enviar señales
 
 ```rust
-use sinf::{Pid, System};
+use sinf::{ system::Pid, system::System };
 
 let mut sys = System::new().unwrap();
 sys.refresh_processes();
 
 if let Some(process) = sys.process(Pid::from(42)) {
-    match process.kill_with(sinf::Signal::Kill) {
+    match process.kill_with(sinf::system::Signal::Kill) {
         Some(true) => println!("enviada"),
         Some(false) => println!("falló"),
         None => println!("señal no soportada"),

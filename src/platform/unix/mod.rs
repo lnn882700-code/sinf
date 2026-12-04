@@ -2,16 +2,10 @@
 
 cfg_select! {
     any(target_os = "macos", target_os = "ios") => {
-        pub(crate) mod apple;
-        pub(crate) use apple as sys;
-
         #[allow(unused_imports)]
         pub(crate) use libc::__error as libc_errno;
     }
     any(target_os = "linux", target_os = "android") => {
-        pub(crate) mod linux;
-        pub(crate) use linux as sys;
-
         #[cfg(target_os = "linux")]
         #[allow(unused_imports)]
         pub(crate) use libc::__errno_location as libc_errno;
@@ -19,12 +13,13 @@ cfg_select! {
         #[allow(unused_imports)]
         pub(crate) use libc::__errno as libc_errno;
     }
-    any(target_os = "freebsd", target_os = "netbsd") => {
-        pub(crate) mod bsd;
-        pub(crate) use bsd as sys;
-
+    target_os = "freebsd" => {
         #[allow(unused_imports)]
-        pub(crate) use bsd::libc_errno;
+        pub(crate) use libc::__error as libc_errno;
+    }
+    target_os = "netbsd" => {
+        #[allow(unused_imports)]
+        pub(crate) use libc::__errno as libc_errno;
     }
     _ => {
         compile_error!("Invalid cfg!");
@@ -64,12 +59,6 @@ pub(crate) mod utils;
 
 // Kept visible so rustfmt can format these modules.
 #[cfg(any())]
-mod apple;
-#[cfg(any())]
-mod bsd;
-#[cfg(any())]
 mod groups;
-#[cfg(any())]
-mod linux;
 #[cfg(any())]
 mod users;

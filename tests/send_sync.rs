@@ -7,6 +7,6 @@ fn test_send_sync() {
     fn is_send<T: Send>() {}
     fn is_sync<T: Sync>() {}
 
-    is_send::<sinf::System>();
-    is_sync::<sinf::System>();
+    is_send::<sinf::system::System>();
+    is_sync::<sinf::system::System>();
 }

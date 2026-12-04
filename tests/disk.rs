@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 
 use itertools::Itertools;
-use sinf::{DiskKind, DiskRefreshKind, Disks, Error};
+use sinf::{Error, disk::DiskKind, disk::DiskRefreshKind, disk::Disks};
 
 fn should_skip() -> bool {
     match Disks::new() {
@@ -21,7 +21,7 @@ fn should_skip() -> bool {
         }
     };
     // With no physical core present, the environment is very likely a VM.
-    sinf::System::physical_core_count().unwrap_or_default() == 0
+    sinf::system::System::physical_core_count().unwrap_or_default() == 0
 }
 
 #[test]

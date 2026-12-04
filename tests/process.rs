@@ -3,7 +3,10 @@
 #![cfg(feature = "system")]
 
 use bstr::ByteSlice;
-use sinf::{Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System, UpdateKind};
+use sinf::{
+    system::Pid, system::ProcessRefreshKind, system::ProcessesToUpdate, system::RefreshKind,
+    system::System, system::UpdateKind,
+};
 
 macro_rules! start_proc {
     ($time:literal, $name:literal) => {
@@ -178,11 +181,13 @@ fn test_process_refresh() {
         return;
     }
     s.refresh_processes(
-        ProcessesToUpdate::Some(&[sinf::get_current_pid().expect("failed to get current pid")]),
+        ProcessesToUpdate::Some(&[
+            sinf::system::get_current_pid().expect("failed to get current pid")
+        ]),
         false,
     );
     assert!(
-        s.process(sinf::get_current_pid().expect("failed to get current pid"))
+        s.process(sinf::system::get_current_pid().expect("failed to get current pid"))
             .is_some()
     );
 
@@ -200,10 +205,10 @@ fn test_process_refresh() {
 
 #[test]
 fn test_process_disk_usage() {
+    use sinf::system::get_current_pid;
     use std::fs;
     use std::fs::File;
     use std::io::prelude::*;
-    use sinf::get_current_pid;
 
     if cfg!(feature = "apple-sandbox") {
         return;
@@ -368,7 +373,7 @@ fn test_refresh_processes() {
     // Allow the system time to clean up.
     std::thread::sleep(std::time::Duration::from_secs(1));
 
-    let mut new_system = sinf::System::new_with_specifics(RefreshKind::nothing()).unwrap();
+    let mut new_system = sinf::system::System::new_with_specifics(RefreshKind::nothing()).unwrap();
     new_system.refresh_processes_specifics(
         ProcessesToUpdate::Some(&[pid]),
         true,
@@ -537,7 +542,7 @@ fn test_refresh_tasks() {
     for _ in 0..MAX_POLLS {
         sys.refresh_processes(ProcessesToUpdate::All, /*refresh_users=*/ true);
 
-        let parent_proc = sys.process(pid as sinf::Pid);
+        let parent_proc = sys.process(pid as sinf::system::Pid);
         let tasks_contain_thread = parent_proc
             .and_then(|p| p.tasks())
             .map(|tids| {
@@ -694,7 +699,7 @@ fn test_process_iterator_lifetimes() {
         return;
     };
 
-    let process: Option<&sinf::Process>;
+    let process: Option<&sinf::system::Process>;
     {
         let name = String::from("");
         // Failed before PR #904: the name did not live long enough.
@@ -702,7 +707,7 @@ fn test_process_iterator_lifetimes() {
     }
     process.unwrap();
 
-    let process: Option<&sinf::Process>;
+    let process: Option<&sinf::system::Process>;
     {
         // Worked before and after: a &'static str lives longer than System, so the
         // error could not occur.
@@ -721,7 +726,7 @@ fn test_process_cpu_usage() {
     let Ok(mut sys) = System::new_all() else {
         return;
     };
-    std::thread::sleep(sinf::MINIMUM_CPU_UPDATE_INTERVAL);
+    std::thread::sleep(sinf::system::MINIMUM_CPU_UPDATE_INTERVAL);
     sys.refresh_all();
 
     let max_usage = sys.cpus().len() as f32 * 100.;
@@ -799,7 +804,7 @@ fn test_process_specific_refresh() {
         assert_eq!(p.memory(), 0);
         assert_eq!(p.virtual_memory(), 0);
         // These two are not checked.
-        assert_eq!(p.disk_usage(), sinf::DiskUsage::default());
+        assert_eq!(p.disk_usage(), sinf::common::DiskUsage::default());
         assert_eq!(p.cpu_usage(), 0.);
     }
 
@@ -890,7 +895,7 @@ fn test_refresh_pids() {
     if cfg!(feature = "apple-sandbox") {
         return;
     }
-    let Ok(self_pid) = sinf::get_current_pid() else {
+    let Ok(self_pid) = sinf::system::get_current_pid() else {
         return;
     };
     let Ok(mut s) = System::new() else { return };
@@ -915,7 +920,7 @@ fn test_process_run_time() {
         return;
     }
     let Ok(mut s) = System::new() else { return };
-    let current_pid = sinf::get_current_pid().expect("failed to get current pid");
+    let current_pid = sinf::system::get_current_pid().expect("failed to get current pid");
     s.refresh_processes(ProcessesToUpdate::Some(&[current_pid]), false);
     let run_time = s.process(current_pid).expect("no process found").run_time();
     std::thread::sleep(std::time::Duration::from_secs(2));
@@ -951,7 +956,7 @@ fn test_parent_change() {
 
     assert_eq!(
         s.process(pid).expect("process was not created").parent(),
-        sinf::get_current_pid().ok(),
+        sinf::system::get_current_pid().ok(),
     );
 
     let child_pid = s
@@ -1058,7 +1063,7 @@ fn accumulated_cpu_time() {
     }
 
     let Ok(mut s) = System::new() else { return };
-    let current_pid = sinf::get_current_pid().expect("failed to get current pid");
+    let current_pid = sinf::system::get_current_pid().expect("failed to get current pid");
     let refresh_kind = ProcessRefreshKind::nothing().with_cpu();
     generate_cpu_usage();
     s.refresh_processes_specifics(ProcessesToUpdate::Some(&[current_pid]), false, refresh_kind);
@@ -1128,7 +1133,7 @@ fn test_tasks() {
         return;
     };
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    let pid = sinf::get_current_pid().expect("failed to get current pid");
+    let pid = sinf::system::get_current_pid().expect("failed to get current pid");
     let old_tasks = get_tasks(&system, pid);
 
     // Spawn a thread to increase the task count.
@@ -1168,11 +1173,10 @@ fn open_files() {
     if cfg!(feature = "apple-sandbox") {
         return;
     }
-    let Ok(pid) = sinf::get_current_pid() else {
+    let Ok(pid) = sinf::system::get_current_pid() else {
         return;
     };
-    let _file =
-        std::fs::File::create(std::env::temp_dir().join("sinf-open-files.test")).unwrap();
+    let _file = std::fs::File::create(std::env::temp_dir().join("sinf-open-files.test")).unwrap();
     let Ok(mut s) = System::new() else { return };
     s.refresh_processes(ProcessesToUpdate::Some(&[pid]), false);
     let cur_process = s.process(pid).unwrap();
@@ -1238,7 +1242,7 @@ fn test_cpu_processes_usage() {
 
     std::thread::sleep(std::time::Duration::from_secs(2));
 
-    sys.refresh_processes(sinf::ProcessesToUpdate::All, true);
+    sys.refresh_processes(sinf::system::ProcessesToUpdate::All, true);
 
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
 

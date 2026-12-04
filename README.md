@@ -26,6 +26,24 @@ On other targets the crate still compiles, but the API returns empty data or
 
 The minimum supported Rust version is **1.95**.
 
+## Modules
+
+The public API is organized by domain. Each module is enabled by its Cargo
+feature, so a build only contains the code for the domains it uses:
+
+| Module | Feature | Main types |
+|---|---|---|
+| `sinf::system` | `system` | `System`, `Process`, `Cpu`, `Pid`, `RefreshKind`, `Signal` |
+| `sinf::disk` | `disk` | `Disks`, `Disk`, `DiskKind`, `DiskRefreshKind` |
+| `sinf::component` | `component` | `Components`, `Component` |
+| `sinf::gpu` | `gpu` | `Gpus`, `Gpu`, `PCI` |
+| `sinf::network` | `network` | `Networks`, `NetworkData`, `MacAddr`, `IpNetwork` |
+| `sinf::user` | `user` | `Users`, `User`, `Groups`, `Group` |
+| `sinf::common` | shared | `DiskUsage`, `Uid`, `Gid` |
+
+`sinf::prelude` re-exports the most commonly used types and `sinf::Error` is
+available at the crate root.
+
 ## Usage
 
 Most values are derived from the difference between two readings, so always
@@ -35,10 +53,8 @@ it on every query.
 
 The following sample covers the main entry points:
 
-```rust
-use sinf::{
-    Components, Disks, Networks, System,
-};
+```rust,ignore
+use sinf::{ component::Components, disk::Disks, network::Networks, system::System };
 
 // Use `new_all` so that the CPU and process lists are populated.
 println!("=> system:");
@@ -103,8 +119,8 @@ if let Ok(components) = Components::new_with_refreshed_list() {
 Every object that reports changing data has a matching refresh method. CPU usage,
 for example, requires two samples:
 
-```rust,no_run
-use sinf::System;
+```rust,ignore
+use sinf::system::System;
 
 let Ok(mut sys) = System::new() else { return };
 
@@ -114,7 +130,7 @@ loop {
         print!("{}% ", cpu.usage());
     }
     // CPU usage is computed from the interval between two reads.
-    std::thread::sleep(sinf::MINIMUM_CPU_UPDATE_INTERVAL);
+    std::thread::sleep(sinf::system::MINIMUM_CPU_UPDATE_INTERVAL);
 }
 ```
 

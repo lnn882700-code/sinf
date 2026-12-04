@@ -28,9 +28,11 @@ cargo build --no-default-features --features system,disk
 
 | Platform | Backend |
 |---|---|
-| Linux / Android / Raspberry Pi | `src/platform/unix/linux` |
-| macOS / iOS | `src/platform/unix/apple` |
-| FreeBSD / NetBSD | `src/platform/unix/bsd` |
+| Linux / Android / Raspberry Pi | `src/platform/linux` |
+| macOS / iOS | `src/platform/apple` (shared) |
+| FreeBSD | `src/platform/freebsd` |
+| NetBSD | `src/platform/netbsd` |
+| FreeBSD + NetBSD helpers | `src/platform/bsd` |
 | Windows | `src/platform/windows` |
 | Others | `src/platform/unknown` (stubs) |
 

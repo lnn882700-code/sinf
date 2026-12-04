@@ -16,11 +16,7 @@ declare_signals! {
 #[doc = r#"Returns the signals supported on this system. Used by
 [`Process::kill_with`][crate::Process::kill_with].
 
-```
-use sinf::{System, SUPPORTED_SIGNALS};
-
-println!("supported signals: {:?}", SUPPORTED_SIGNALS);
-```"#]
+"#]
 pub const SUPPORTED_SIGNALS: &[crate::Signal] = supported_signals();
 #[doc = r#"Minimum interval used internally by `sinf` when refreshing CPU time.
 

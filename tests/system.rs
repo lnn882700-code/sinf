@@ -3,7 +3,7 @@
 #![cfg(feature = "system")]
 #![allow(clippy::assertions_on_constants)]
 
-use sinf::{ProcessesToUpdate, System};
+use sinf::{system::ProcessesToUpdate, system::System};
 
 #[test]
 fn test_refresh_system() {
@@ -26,7 +26,7 @@ fn test_refresh_process() {
         assert_eq!(
             sys.refresh_processes(
                 ProcessesToUpdate::Some(&[
-                    sinf::get_current_pid().expect("failed to get current pid")
+                    sinf::system::get_current_pid().expect("failed to get current pid")
                 ]),
                 false
             ),
@@ -35,7 +35,7 @@ fn test_refresh_process() {
         );
         // Ensure that the process was added to the list.
         assert!(
-            sys.process(sinf::get_current_pid().expect("failed to get current pid"))
+            sys.process(sinf::system::get_current_pid().expect("failed to get current pid"))
                 .is_some()
         );
     }
@@ -45,7 +45,7 @@ fn test_refresh_process() {
 fn test_get_process() {
     let Ok(mut sys) = System::new() else { return };
     sys.refresh_processes(ProcessesToUpdate::All, false);
-    let current_pid = match sinf::get_current_pid() {
+    let current_pid = match sinf::system::get_current_pid() {
         Ok(pid) => pid,
         _ => panic!("get_current_pid should work!"),
     };
@@ -69,7 +69,7 @@ fn check_if_send_and_sync() {
 
     let Ok(mut sys) = System::new() else { return };
     sys.refresh_processes(ProcessesToUpdate::All, false);
-    let current_pid = match sinf::get_current_pid() {
+    let current_pid = match sinf::system::get_current_pid() {
         Ok(pid) => pid,
         _ => {
             panic!("get_current_pid should work!");
@@ -109,10 +109,10 @@ fn check_boot_time() {
 // frequently (multiple times in a row within a very small interval).
 #[test]
 fn test_consecutive_cpu_usage_update() {
+    use sinf::{system::Pid, system::ProcessRefreshKind};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
-    use sinf::{Pid, ProcessRefreshKind};
 
     if std::env::var("NETBSD_CI").is_ok() {
         // FIXME
@@ -149,7 +149,7 @@ fn test_consecutive_cpu_usage_update() {
     assert_eq!(pids.len(), 3);
 
     for it in 0..3 {
-        std::thread::sleep(sinf::MINIMUM_CPU_UPDATE_INTERVAL + Duration::from_millis(1));
+        std::thread::sleep(sinf::system::MINIMUM_CPU_UPDATE_INTERVAL + Duration::from_millis(1));
         for pid in &pids {
             sys.refresh_processes_specifics(
                 ProcessesToUpdate::Some(&[*pid]),
@@ -199,7 +199,7 @@ fn test_refresh_memory() {
     assert_eq!(s.total_memory(), 0);
     assert_eq!(s.free_memory(), 0);
 
-    s.refresh_memory_specifics(sinf::MemoryRefreshKind::nothing().with_ram());
+    s.refresh_memory_specifics(sinf::system::MemoryRefreshKind::nothing().with_ram());
     assert_ne!(s.total_memory(), 0);
     assert_ne!(s.free_memory(), 0);
 
@@ -220,7 +220,7 @@ fn test_refresh_memory() {
         return;
     }
 
-    s.refresh_memory_specifics(sinf::MemoryRefreshKind::nothing().with_swap());
+    s.refresh_memory_specifics(sinf::system::MemoryRefreshKind::nothing().with_swap());
 
     if has_swap {
         assert_ne!(s.total_swap(), 0);
@@ -248,12 +248,12 @@ fn test_refresh_memory() {
 #[test]
 #[cfg(feature = "multithread")]
 fn same_pid_multithreaded_refresh() {
-    use sinf::{ProcessRefreshKind, System, UpdateKind};
+    use sinf::{system::ProcessRefreshKind, system::System, system::UpdateKind};
 
     let Ok(mut system) = System::new() else {
         return;
     };
-    let pid = sinf::get_current_pid().expect("failed to get current pid");
+    let pid = sinf::system::get_current_pid().expect("failed to get current pid");
     let kind = ProcessRefreshKind::nothing()
         .with_cmd(UpdateKind::Always)
         .with_environ(UpdateKind::Always);

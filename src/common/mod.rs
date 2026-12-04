@@ -1,50 +1,8 @@
 // Take a look at the license at the top of the repository in the LICENSE file.
 
-#[cfg(feature = "component")]
-pub(crate) mod component;
-#[cfg(feature = "disk")]
-pub(crate) mod disk;
-#[cfg(feature = "gpu")]
-pub(crate) mod gpu;
-#[cfg(any(feature = "system", feature = "disk"))]
-pub(crate) mod impl_get_set;
-#[cfg(feature = "network")]
-pub(crate) mod network;
-#[cfg(feature = "system")]
-pub(crate) mod system;
-#[cfg(feature = "user")]
-pub(crate) mod user;
-
 /// Read and written byte counts.
 ///
 /// Returned by [`Process::disk_usage`][crate::Process::disk_usage] and [`Disk::usage`][crate::Disk::usage].
-///
-#[cfg_attr(not(all(feature = "system", feature = "disk")), doc = "```ignore")]
-/// ```no_run
-/// use sinf::{Disks, System};
-///
-/// if let Ok(s) = System::new_all() {
-///     for (pid, process) in s.processes() {
-///         let disk_usage = process.disk_usage();
-///         println!("[{}] read bytes   : new/total => {}/{} B",
-///             pid,
-///             disk_usage.read_bytes,
-///             disk_usage.total_read_bytes,
-///         );
-///         println!("[{}] written bytes: new/total => {}/{} B",
-///             pid,
-///             disk_usage.written_bytes,
-///             disk_usage.total_written_bytes,
-///         );
-///     }
-/// }
-///
-/// if let Ok(disks) = Disks::new_with_refreshed_list() {
-///     for disk in &disks {
-///         println!("[{:?}] disk usage: {:?}", disk.name(), disk.usage());
-///     }
-/// }
-/// ```
 #[cfg(any(feature = "disk", feature = "system"))]
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd)]
 pub struct DiskUsage {

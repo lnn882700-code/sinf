@@ -2,12 +2,12 @@
 
 #![cfg(feature = "component")]
 
-use std::env::var;
 use sinf::Error;
+use std::env::var;
 
 #[test]
 fn test_components() {
-    let mut c = match sinf::Components::new() {
+    let mut c = match sinf::component::Components::new() {
         Ok(c) => c,
         Err(error) => {
             if !matches!(error, Error::Unsupported) {

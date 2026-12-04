@@ -29,8 +29,8 @@
 Enabling the `serde` feature makes the public types serializable. The following
 example uses `serde_json`:
 
-```
-use sinf::System;
+```rust,ignore
+use sinf::system::System;
 
 if let Ok(mut sys) = System::new_all() {
     // Refresh before serializing so the snapshot is complete.
@@ -50,7 +50,7 @@ if let Ok(mut sys) = System::new_all() {
 #![allow(clippy::assertions_on_constants)]
 
 #[macro_use]
-mod macros;
+mod support;
 
 mod platform;
 #[allow(unused_imports)]
@@ -68,21 +68,11 @@ cfg_select! {
         target_os = "linux", target_os = "android",
         target_os = "freebsd", target_os = "netbsd") =>
     {
-        #[cfg(feature = "network")]
-        mod network;
-        #[cfg(feature = "network")]
-        use crate::platform::unix::network_helper;
-
         #[cfg(test)]
     #[allow(dead_code)]
         pub(crate) const MIN_USERS: usize = 1;
     }
     windows => {
-        #[cfg(feature = "network")]
-        mod network;
-        #[cfg(feature = "network")]
-        use crate::platform::windows::network_helper;
-
         #[cfg(test)]
     #[allow(dead_code)]
         pub(crate) const MIN_USERS: usize = 1;
@@ -94,35 +84,49 @@ cfg_select! {
     }
 }
 
+/// Hardware components and their sensors.
 #[cfg(feature = "component")]
-pub use crate::common::component::{Component, Components};
+pub mod component;
+/// Disks and their usage statistics.
 #[cfg(feature = "disk")]
-pub use crate::common::disk::{Disk, DiskKind, DiskRefreshKind, Disks};
+pub mod disk;
+/// GPUs and PCI device information.
 #[cfg(feature = "gpu")]
-pub use crate::common::gpu::{Gpu, Gpus, PCI};
+pub mod gpu;
+/// Network interfaces and their addresses.
 #[cfg(feature = "network")]
-pub use crate::common::network::{
-    InterfaceOperationalState, IpNetwork, IpNetworkFromStrError, MacAddr, MacAddrFromStrError,
-    NetworkData, Networks,
-};
+pub mod network;
+/// System, CPU, memory, process, motherboard and product information.
 #[cfg(feature = "system")]
-pub use crate::common::system::{
-    CGroupLimits, Cpu, CpuRefreshKind, KillError, LoadAvg, MemoryRefreshKind, Motherboard, Pid,
-    Process, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Product, RefreshKind, Signal,
-    System, ThreadKind, UpdateKind, get_current_pid,
-};
+pub mod system;
+/// Users and groups.
 #[cfg(feature = "user")]
-pub use crate::common::user::{Group, Groups, User, Users};
-#[cfg(any(feature = "user", feature = "system"))]
-pub use crate::common::{Gid, Uid};
+pub mod user;
+
+/// Types shared by more than one domain.
+pub mod common;
+/// Convenience re-exports of the most commonly used types.
+pub mod prelude;
+
+// Internal re-exports so the backends can keep using `crate::Type` paths.
+#[cfg(feature = "component")]
+pub(crate) use crate::component::*;
+#[cfg(feature = "disk")]
+pub(crate) use crate::disk::*;
+#[cfg(feature = "gpu")]
+pub(crate) use crate::gpu::*;
+#[cfg(feature = "network")]
+pub(crate) use crate::network::*;
 #[cfg(feature = "system")]
-pub use crate::sys::{MINIMUM_CPU_UPDATE_INTERVAL, SUPPORTED_SIGNALS};
+pub(crate) use crate::system::*;
+#[cfg(feature = "user")]
+pub(crate) use crate::user::*;
 
 #[cfg(any(feature = "system", feature = "disk"))]
-pub use crate::common::DiskUsage;
+pub(crate) use crate::common::DiskUsage;
+#[cfg(any(feature = "user", feature = "system"))]
+pub(crate) use crate::common::{Gid, Uid};
 
-#[cfg(feature = "user")]
-pub(crate) use crate::common::user::GroupInner;
 #[cfg(feature = "user")]
 pub(crate) use crate::sys::UserInner;
 #[cfg(feature = "component")]
@@ -135,15 +139,10 @@ pub(crate) use crate::sys::{DiskInner, DisksInner};
 pub(crate) use crate::sys::{GpuInner, GpusInner};
 #[cfg(feature = "network")]
 pub(crate) use crate::sys::{NetworkDataInner, NetworksInner};
+#[cfg(feature = "user")]
+pub(crate) use crate::user::GroupInner;
 
-pub use crate::errors::Error;
-
-mod common;
-mod debug;
-mod errors;
-#[cfg(feature = "serde")]
-mod serde;
-pub(crate) mod utils;
+pub use crate::support::errors::Error;
 
 // Included so rustfmt can format modules that are compiled out on some targets.
 #[cfg(any())]
@@ -154,7 +153,7 @@ mod platform;
 #[cfg(doctest)]
 mod doctest {
     macro_rules! compile_fail_import {
-        ($mod_name:ident => $($imports:ident),+ $(,)?) => {
+        ($mod_name:ident => $($imports:path),+ $(,)?) => {
             $(#[doc = concat!(r"```compile_fail
 use sinf::", stringify!($imports), r";
 ```
@@ -166,59 +165,58 @@ use sinf::", stringify!($imports), r";
     #[cfg(not(feature = "system"))]
     compile_fail_import!(
         no_system_feature =>
-        get_current_pid,
-        CGroupLimits,
-        Cpu,
-        CpuRefreshKind,
-        DiskUsage,
-        KillError,
-        LoadAvg,
-        MemoryRefreshKind,
-        Motherboard,
-        Pid,
-        Process,
-        ProcessesToUpdate,
-        ProcessRefreshKind,
-        ProcessStatus,
-        Product,
-        RefreshKind,
-        Signal,
-        System,
-        ThreadKind,
-        UpdateKind,
+        system::get_current_pid,
+        system::CGroupLimits,
+        system::Cpu,
+        system::CpuRefreshKind,
+        system::KillError,
+        system::LoadAvg,
+        system::MemoryRefreshKind,
+        system::Motherboard,
+        system::Pid,
+        system::Process,
+        system::ProcessesToUpdate,
+        system::ProcessRefreshKind,
+        system::ProcessStatus,
+        system::Product,
+        system::RefreshKind,
+        system::Signal,
+        system::System,
+        system::ThreadKind,
+        system::UpdateKind,
     );
 
     #[cfg(not(feature = "disk"))]
     compile_fail_import!(
         no_disk_feature =>
-        Disk,
-        Disks,
-        DiskKind,
+        disk::Disk,
+        disk::Disks,
+        disk::DiskKind,
     );
 
     #[cfg(not(feature = "component"))]
     compile_fail_import!(
         no_component_feature =>
-        Component,
-        Components,
+        component::Component,
+        component::Components,
     );
 
     #[cfg(not(feature = "network"))]
     compile_fail_import!(
         no_network_feature =>
-        IpNetwork,
-        MacAddr,
-        NetworkData,
-        Networks,
+        network::IpNetwork,
+        network::MacAddr,
+        network::NetworkData,
+        network::Networks,
     );
 
     #[cfg(not(feature = "user"))]
     compile_fail_import!(
         no_user_feature =>
-        Group,
-        Groups,
-        User,
-        Users,
+        user::Group,
+        user::Groups,
+        user::User,
+        user::Users,
     );
 }
 

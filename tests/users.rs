@@ -2,7 +2,7 @@
 
 #![cfg(feature = "user")]
 
-use sinf::{Error, Groups, Users};
+use sinf::{Error, user::Groups, user::Users};
 
 // This test verifies that users are not loaded by default.
 //

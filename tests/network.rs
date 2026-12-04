@@ -4,7 +4,7 @@
 
 #![cfg(feature = "network")]
 
-use sinf::{Error, Networks};
+use sinf::{Error, network::Networks};
 
 #[test]
 fn test_networks() {

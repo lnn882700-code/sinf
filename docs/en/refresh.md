@@ -4,7 +4,7 @@ Most values are computed from the difference between two reads. Always keep the
 same `System` instance and call a refresh method before reading data.
 
 ```rust
-use sinf::System;
+use sinf::system::System;
 
 let mut sys = System::new_all().unwrap();
 sys.refresh_all();
@@ -29,12 +29,12 @@ CPU usage needs two samples. Wait at least `MINIMUM_CPU_UPDATE_INTERVAL`
 between reads:
 
 ```rust
-use sinf::System;
+use sinf::system::System;
 
 let mut sys = System::new().unwrap();
 loop {
     sys.refresh_cpu_usage();
-    std::thread::sleep(sinf::MINIMUM_CPU_UPDATE_INTERVAL);
+    std::thread::sleep(sinf::system::MINIMUM_CPU_UPDATE_INTERVAL);
 }
 ```
 

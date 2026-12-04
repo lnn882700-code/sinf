@@ -1,0 +1,452 @@
+// Take a look at the license at the top of the repository in the LICENSE file.
+
+use super::*;
+
+impl SystemInner {
+    pub(crate) fn new() -> Result<Self, Error> {
+        unsafe {
+            let port = ffi::mach_host_self();
+
+            Ok(Self {
+                process_list: HashMap::with_capacity(200),
+                mem_total: 0,
+                mem_free: 0,
+                mem_available: 0,
+                mem_used: 0,
+                swap_total: 0,
+                swap_free: 0,
+                page_size_b: sysconf(_SC_PAGESIZE) as _,
+                port,
+                #[cfg(all(target_os = "macos", not(feature = "apple-sandbox")))]
+                clock_info: crate::sys::macos::system::SystemTimeInfo::new(port),
+                cpus: CpusWrapper::new(),
+            })
+        }
+    }
+
+    pub(crate) fn refresh_memory_specifics(&mut self, refresh_kind: MemoryRefreshKind) {
+        let mut mib = [libc::CTL_VM as _, libc::VM_SWAPUSAGE as _];
+
+        unsafe {
+            if refresh_kind.swap() {
+                // Retrieve system values.
+                // Retrieve swap information.
+                let mut xs: libc::xsw_usage = mem::zeroed::<libc::xsw_usage>();
+                if get_sys_value(
+                    mem::size_of::<libc::xsw_usage>(),
+                    &mut xs as *mut _ as *mut c_void,
+                    &mut mib,
+                ) {
+                    self.swap_total = xs.xsu_total;
+                    self.swap_free = xs.xsu_avail;
+                }
+            }
+            if refresh_kind.ram() {
+                mib[0] = libc::CTL_HW as _;
+                mib[1] = libc::HW_MEMSIZE as _;
+                // Retrieve RAM information.
+                if self.mem_total < 1 {
+                    get_sys_value(
+                        mem::size_of::<u64>(),
+                        &mut self.mem_total as *mut u64 as *mut c_void,
+                        &mut mib,
+                    );
+                }
+                let mut count: u32 = libc::HOST_VM_INFO64_COUNT as _;
+                let mut stat = mem::zeroed::<vm_statistics64>();
+                if host_statistics64(
+                    self.port,
+                    libc::HOST_VM_INFO64,
+                    &mut stat as *mut vm_statistics64 as *mut _,
+                    &mut count,
+                ) == libc::KERN_SUCCESS
+                {
+                    // From the Apple XNU documentation:
+                    // https://github.com/apple-oss-distributions/xnu/blob/main/doc/vm/memorystatus_notify.md#available-memory
+                    //
+                    // AVAILABLE_NON_COMPRESSED_MEMORY = (active + inactive + free + speculative)
+                    self.mem_available = u64::from(stat.active_count)
+                        .saturating_add(u64::from(stat.inactive_count))
+                        .saturating_add(u64::from(stat.free_count))
+                        .saturating_mul(self.page_size_b);
+                    self.mem_used = u64::from(stat.internal_page_count)
+                        .saturating_sub(u64::from(stat.purgeable_count))
+                        .saturating_add(u64::from(stat.wire_count))
+                        .saturating_add(u64::from(stat.compressor_page_count))
+                        .saturating_mul(self.page_size_b);
+                    self.mem_free = u64::from(stat.free_count)
+                        .saturating_sub(u64::from(stat.speculative_count))
+                        .saturating_mul(self.page_size_b);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn cgroup_limits(&self) -> Option<crate::CGroupLimits> {
+        None
+    }
+
+    pub(crate) fn refresh_cpu_specifics(&mut self, refresh_kind: CpuRefreshKind) {
+        self.cpus.refresh(refresh_kind, self.port);
+    }
+
+    pub(crate) fn refresh_cpu_list(&mut self, refresh_kind: CpuRefreshKind) {
+        self.cpus = CpusWrapper::new();
+        self.cpus.refresh(refresh_kind, self.port);
+    }
+
+    #[cfg(any(target_os = "ios", feature = "apple-sandbox"))]
+    pub(crate) fn refresh_processes_specifics(
+        &mut self,
+        _processes_to_update: ProcessesToUpdate<'_>,
+        _refresh_kind: ProcessRefreshKind,
+    ) -> usize {
+        0
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "apple-sandbox")))]
+    pub(crate) fn refresh_processes_specifics(
+        &mut self,
+        processes_to_update: ProcessesToUpdate<'_>,
+        refresh_kind: ProcessRefreshKind,
+    ) -> usize {
+        use crate::support::utils::into_iter;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        unsafe {
+            let count = libc::proc_listallpids(::std::ptr::null_mut(), 0);
+            if count < 1 {
+                return 0;
+            }
+        }
+        if let Some(pids) = get_proc_list() {
+            #[inline(always)]
+            fn real_filter(e: Pid, filter: &[Pid]) -> bool {
+                filter.contains(&e)
+            }
+
+            #[inline(always)]
+            fn empty_filter(_e: Pid, _filter: &[Pid]) -> bool {
+                true
+            }
+
+            #[allow(clippy::type_complexity)]
+            let (filter, filter_callback): (
+                &[Pid],
+                &(dyn Fn(Pid, &[Pid]) -> bool + Sync + Send),
+            ) = match processes_to_update {
+                ProcessesToUpdate::All => (&[], &empty_filter),
+                ProcessesToUpdate::Some(pids_to_refresh) => {
+                    if pids_to_refresh.is_empty() {
+                        return 0;
+                    }
+                    (pids_to_refresh, &real_filter)
+                }
+            };
+
+            let nb_updated = AtomicUsize::new(0);
+            let now = get_now();
+            let port = self.port;
+            let time_interval = self.clock_info.as_mut().map(|c| c.get_time_interval(port));
+            let timebase_to_ms = self
+                .clock_info
+                .as_ref()
+                .map(|c| c.timebase_to_ms)
+                .unwrap_or_default();
+            let entries: Vec<Process> = {
+                let wrap = &Wrap(UnsafeCell::new(&mut self.process_list));
+
+                #[cfg(feature = "multithread")]
+                use rayon::iter::ParallelIterator;
+
+                into_iter(pids)
+                    .flat_map(|pid| {
+                        if !filter_callback(pid, filter) {
+                            return None;
+                        }
+                        nb_updated.fetch_add(1, Ordering::Relaxed);
+                        update_process(
+                            wrap,
+                            pid,
+                            time_interval,
+                            now,
+                            refresh_kind,
+                            false,
+                            timebase_to_ms,
+                        )
+                        .unwrap_or_default()
+                    })
+                    .collect()
+            };
+            entries.into_iter().for_each(|entry| {
+                self.process_list.insert(entry.pid(), entry);
+            });
+            #[cfg(feature = "gpu")]
+            if refresh_kind.gpu_usage() {
+                // GPU usage is refreshed for all processes at once.
+                super::gpu::get_processes_gpu_usage(&mut self.process_list);
+            }
+            nb_updated.into_inner()
+        } else {
+            0
+        }
+    }
+
+    // COMMON PART
+    //
+    // Move this into a "common" file to avoid duplication.
+
+    pub(crate) fn processes(&self) -> &HashMap<Pid, Process> {
+        &self.process_list
+    }
+
+    pub(crate) fn processes_mut(&mut self) -> &mut HashMap<Pid, Process> {
+        &mut self.process_list
+    }
+
+    pub(crate) fn process(&self, pid: Pid) -> Option<&Process> {
+        self.process_list.get(&pid)
+    }
+
+    pub(crate) fn global_cpu_usage(&self) -> f32 {
+        self.cpus.global_cpu.percent()
+    }
+
+    pub(crate) fn cpus(&self) -> &[Cpu] {
+        &self.cpus.cpus
+    }
+
+    pub(crate) fn total_memory(&self) -> u64 {
+        self.mem_total
+    }
+
+    pub(crate) fn free_memory(&self) -> u64 {
+        self.mem_free
+    }
+
+    pub(crate) fn available_memory(&self) -> u64 {
+        self.mem_available
+    }
+
+    pub(crate) fn used_memory(&self) -> u64 {
+        self.mem_used
+    }
+
+    pub(crate) fn total_swap(&self) -> u64 {
+        self.swap_total
+    }
+
+    pub(crate) fn free_swap(&self) -> u64 {
+        self.swap_free
+    }
+
+    // TODO: verify this computation.
+    pub(crate) fn used_swap(&self) -> u64 {
+        self.swap_total - self.swap_free
+    }
+
+    pub(crate) fn uptime() -> Result<u64, Error> {
+        unsafe {
+            let csec = libc::time(::std::ptr::null_mut());
+
+            Ok(libc::difftime(csec, Self::boot_time()? as _) as _)
+        }
+    }
+
+    pub(crate) fn load_average() -> Result<LoadAvg, Error> {
+        let mut loads = vec![0f64; 3];
+
+        unsafe {
+            if libc::getloadavg(loads.as_mut_ptr(), 3) == -1 {
+                Err(Error::from("getloadavg failed"))
+            } else {
+                Ok(LoadAvg {
+                    one: loads[0],
+                    five: loads[1],
+                    fifteen: loads[2],
+                })
+            }
+        }
+    }
+
+    pub(crate) fn boot_time() -> Result<u64, Error> {
+        boot_time()
+    }
+
+    pub(crate) fn name() -> Result<String, Error> {
+        match get_system_info(libc::KERN_OSTYPE) {
+            Some(v) => Ok(v),
+            None => Ok("Darwin".to_owned()),
+        }
+    }
+
+    pub(crate) fn long_os_version() -> Result<String, Error> {
+        #[cfg(target_os = "macos")]
+        {
+            let Ok(os_version) = Self::os_version() else {
+                return Ok("macOS".to_owned());
+            };
+            // https://en.wikipedia.org/wiki/MacOS_version_history
+            for (version_prefix, macos_spelling, friendly_name) in [
+                ("26", "macOS", "Tahoe"),
+                ("15", "macOS", "Sequoia"),
+                ("14", "macOS", "Sonoma"),
+                ("13", "macOS", "Ventura"),
+                ("12", "macOS", "Monterey"),
+                ("11", "macOS", "Big Sur"),
+                // Big Sur identifies itself as 10.16 in some situations.
+                // https://en.wikipedia.org/wiki/MacOS_Big_Sur#Development_history
+                ("10.16", "macOS", "Big Sur"),
+                ("10.15", "macOS", "Catalina"),
+                ("10.14", "macOS", "Mojave"),
+                ("10.13", "macOS", "High Sierra"),
+                ("10.12", "macOS", "Sierra"),
+                ("10.11", "OS X", "El Capitan"),
+                ("10.10", "OS X", "Yosemite"),
+                ("10.9", "OS X", "Mavericks"),
+                ("10.8", "OS X", "Mountain Lion"),
+                ("10.7", "Mac OS X", "Lion"),
+                ("10.6", "Mac OS X", "Snow Leopard"),
+                ("10.5", "Mac OS X", "Leopard"),
+                ("10.4", "Mac OS X", "Tiger"),
+                ("10.3", "Mac OS X", "Panther"),
+                ("10.2", "Mac OS X", "Jaguar"),
+                ("10.1", "Mac OS X", "Puma"),
+                ("10.0", "Mac OS X", "Cheetah"),
+            ] {
+                if os_version.starts_with(version_prefix) {
+                    return Ok(format!("{macos_spelling} {os_version} {friendly_name}"));
+                }
+            }
+            Ok(format!("macOS {os_version}"))
+        }
+
+        #[cfg(target_os = "ios")]
+        {
+            let mut long_name = "iOS".to_owned();
+            if let Ok(os_version) = Self::os_version() {
+                long_name.push(' ');
+                long_name.push_str(&os_version);
+            }
+            Ok(long_name)
+        }
+    }
+
+    pub(crate) fn host_name() -> Result<String, Error> {
+        get_system_info(libc::KERN_HOSTNAME)
+            .ok_or_else(|| Error::Other("failed to retrieve host name".into()))
+    }
+
+    pub(crate) fn kernel_version() -> Result<String, Error> {
+        get_system_info(libc::KERN_OSRELEASE)
+            .ok_or_else(|| Error::Other("failed to retrieve kernel version".into()))
+    }
+
+    pub(crate) fn os_version() -> Result<String, Error> {
+        unsafe {
+            // First retrieve the buffer size.
+            let mut size = 0;
+            if get_sys_value_by_name(b"kern.osproductversion\0", &mut size, std::ptr::null_mut())
+                && size > 0
+            {
+                // Create a buffer with the size obtained above and read the real value.
+                let mut buf = vec![0_u8; size as _];
+
+                if get_sys_value_by_name(
+                    b"kern.osproductversion\0",
+                    &mut size,
+                    buf.as_mut_ptr() as *mut c_void,
+                ) {
+                    if let Some(pos) = buf.iter().position(|x| *x == 0) {
+                        // Shrink the buffer to the null terminator.
+                        buf.resize(pos, 0);
+                    }
+
+                    if let Ok(value) = String::from_utf8(buf) {
+                        return Ok(value);
+                    }
+                }
+            }
+            Err(Error::Other("failed to retrieve OS version".into()))
+        }
+    }
+
+    pub(crate) fn distribution_id() -> String {
+        std::env::consts::OS.to_owned()
+    }
+
+    pub(crate) fn distribution_id_like() -> Vec<String> {
+        Vec::new()
+    }
+
+    pub(crate) fn kernel_name() -> Option<&'static str> {
+        Some("Darwin")
+    }
+
+    pub(crate) fn cpu_arch() -> Option<String> {
+        let mut arch_str: [u8; 32] = [0; 32];
+        let mut mib = [libc::CTL_HW as _, libc::HW_MACHINE as _];
+
+        unsafe {
+            if get_sys_value(
+                mem::size_of::<[u8; 32]>(),
+                arch_str.as_mut_ptr() as *mut _,
+                &mut mib,
+            ) {
+                CStr::from_bytes_until_nul(&arch_str)
+                    .ok()
+                    .and_then(|res| match res.to_str() {
+                        Ok(arch) => Some(arch.to_string()),
+                        Err(_) => None,
+                    })
+            } else {
+                None
+            }
+        }
+    }
+
+    pub(crate) fn physical_core_count() -> Result<usize, Error> {
+        let mut physical_core_count = 0;
+
+        unsafe {
+            if get_sys_value_by_name(
+                b"hw.physicalcpu\0",
+                &mut mem::size_of::<u32>(),
+                &mut physical_core_count as *mut usize as *mut c_void,
+            ) {
+                Ok(physical_core_count)
+            } else {
+                Err(Error::Other(
+                    "failed to retrieve physical core count".into(),
+                ))
+            }
+        }
+    }
+
+    // Comment in the XNU source:
+    // https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c#L1643
+    // The real NOFILE limit enforced by the kernel is capped at MIN(RLIMIT_NOFILE, maxfilesperproc).
+    pub(crate) fn open_files_limit() -> Result<usize, Error> {
+        let rlim_cur = unsafe {
+            getrlimit()
+                .ok_or(Error::Other("failed to retrieve open files limit".into()))?
+                .rlim_cur
+        };
+
+        let mut maxfilesperproc: c_int = 0;
+        let mut len = std::mem::size_of::<c_int>();
+        let ret = unsafe {
+            get_sys_value_by_name(
+                b"kern.maxfilesperproc\0",
+                &mut len,
+                &mut maxfilesperproc as *mut _ as *mut c_void,
+            )
+        };
+
+        if ret && maxfilesperproc >= 0 {
+            Ok(std::cmp::min(rlim_cur as usize, maxfilesperproc as usize))
+        } else {
+            Err(Error::Other("failed to retrieve open files limit".into()))
+        }
+    }
+}

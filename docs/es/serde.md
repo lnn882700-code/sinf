@@ -9,7 +9,7 @@ serde_json = "1"
 ```
 
 ```rust
-use sinf::System;
+use sinf::system::System;
 
 if let Ok(mut sys) = System::new_all() {
     sys.refresh_all();

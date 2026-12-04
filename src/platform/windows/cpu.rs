@@ -525,9 +525,7 @@ pub(crate) fn get_physical_core_count() -> Result<usize, SError> {
                 match e.raw_os_error() {
                     Some(value) if value == ERROR_INSUFFICIENT_BUFFER.0 as i32 => {}
                     _ => {
-                        sinf_debug!(
-                            "get_physical_core_count: GetLogicalCpuInformationEx failed"
-                        );
+                        sinf_debug!("get_physical_core_count: GetLogicalCpuInformationEx failed");
                         return Err(SError::Other(
                             "failed to retrieve physical core count".into(),
                         ));
