@@ -1,0 +1,41 @@
+# Modelo de refresco
+
+La mayoría de valores se calculan a partir de la diferencia entre dos lecturas.
+Mantén la misma instancia de `System` y llama a un método de refresco antes de leer.
+
+```rust
+use sinf::System;
+
+let mut sys = System::new_all().unwrap();
+sys.refresh_all();
+println!("memoria usada: {}", sys.used_memory());
+```
+
+## Métodos principales
+
+| Método | Refresca |
+|---|---|
+| `refresh_all` | Todo lo habilitado. |
+| `refresh_memory` / `refresh_memory_specifics` | RAM y swap. |
+| `refresh_cpu_usage` / `refresh_cpu_all` / `refresh_cpu_specifics` | Uso y lista de CPU. |
+| `refresh_processes` / `refresh_processes_specifics` | Lista de procesos. |
+| `refresh_specifics` | Dominios elegidos con `RefreshKind`. |
+
+Discos, redes y componentes tienen sus propios métodos `refresh`.
+
+## Intervalo mínimo de CPU
+
+El uso de CPU necesita dos muestras. Espera al menos `MINIMUM_CPU_UPDATE_INTERVAL`
+entre lecturas:
+
+```rust
+use sinf::System;
+
+let mut sys = System::new().unwrap();
+loop {
+    sys.refresh_cpu_usage();
+    std::thread::sleep(sinf::MINIMUM_CPU_UPDATE_INTERVAL);
+}
+```
+
+El valor cambia según el SO (por ejemplo 200 ms en Linux).

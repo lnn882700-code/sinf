@@ -1,0 +1,41 @@
+// Take a look at the license at the top of the repository in the LICENSE file.
+
+// This test verifies that networks are not loaded by default.
+
+#![cfg(feature = "network")]
+
+use sinf::{Error, Networks};
+
+#[test]
+fn test_networks() {
+    let mut networks = match Networks::new() {
+        Ok(n) => n,
+        Err(error) => {
+            if !matches!(error, Error::Unsupported) {
+                panic!("Expected `Error::Unsupported`, found {error:?}");
+            }
+            return;
+        }
+    };
+    assert_eq!(networks.len(), 0);
+    networks.refresh(false);
+    assert_ne!(networks.len(), 0);
+}
+
+#[test]
+fn test_mac_addr() {
+    let mut networks = match Networks::new() {
+        Ok(n) => n,
+        Err(error) => {
+            if !matches!(error, Error::Unsupported) {
+                panic!("Expected `Error::Unsupported`, found {error:?}");
+            }
+            return;
+        }
+    };
+    networks.refresh(false);
+    assert_ne!(networks.len(), 0);
+    networks
+        .iter()
+        .any(|(_, n)| !n.mac_address().is_unspecified());
+}

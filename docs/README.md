@@ -1,0 +1,19 @@
+# sinf documentation / Documentación de sinf
+
+Technical documentation for `sinf`, in English and Spanish.
+
+Documentación técnica de `sinf`, en inglés y español.
+
+## English
+
+- [Index](en/README.md)
+
+## Español
+
+- [Índice](es/README.md)
+
+---
+
+The source of truth is the code in `src/`. If a document and the code disagree, the code wins.
+
+La fuente de verdad es el código en `src/`. Si un documento y el código no coinciden, manda el código.
